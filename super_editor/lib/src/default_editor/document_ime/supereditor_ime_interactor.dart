@@ -622,6 +622,16 @@ class SuperEditorImeInteractorState extends State<SuperEditorImeInteractor> impl
       return;
     }
 
+    // Pushing fresh setSelectionRects on every frame while the iOS floating
+    // cursor is active (user holding the spacebar to drag the caret) makes
+    // iOS drop the floating cursor visual. The caret still lands at the
+    // correct final position, but the user sees nothing move during the drag.
+    final floatingCursorController =
+        widget.floatingCursorController ?? _controlsController?.floatingCursorController;
+    if (floatingCursorController?.isActive.value == true) {
+      return;
+    }
+
     final selection = widget.editContext.composer.selection;
     if (selection == null) {
       return;
