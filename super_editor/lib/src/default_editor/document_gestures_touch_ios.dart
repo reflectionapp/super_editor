@@ -152,8 +152,11 @@ class SuperEditorIosControlsController {
   /// Color of the floating cursor, which the user drags by holding the software
   /// keyboard's space bar.
   ///
+  /// Read each time the floating cursor paints, so it can follow theme changes, e.g., by
+  /// setting it from the theme whenever the widget that owns this controller builds.
+  ///
   /// Defaults to [defaultFloatingCursorColor].
-  final Color? floatingCursorColor;
+  Color? floatingCursorColor;
 
   /// The floating cursor's color when no [floatingCursorColor] is given.
   static final defaultFloatingCursorColor = Colors.red.withValues(alpha: 0.75);
