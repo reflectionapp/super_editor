@@ -119,6 +119,7 @@ class SuperEditorIosControlsController {
   SuperEditorIosControlsController({
     this.useIosSelectionHeuristics = true,
     this.handleColor,
+    this.floatingCursorColor,
     FloatingCursorController? floatingCursorController,
     this.magnifierBuilder,
     this.toolbarBuilder,
@@ -147,6 +148,15 @@ class SuperEditorIosControlsController {
 
   /// Color of the text selection drag handles on iOS.
   final Color? handleColor;
+
+  /// Color of the floating cursor, which the user drags by holding the software
+  /// keyboard's space bar.
+  ///
+  /// Defaults to [defaultFloatingCursorColor].
+  final Color? floatingCursorColor;
+
+  /// The floating cursor's color when no [floatingCursorColor] is given.
+  static final defaultFloatingCursorColor = Colors.red.withValues(alpha: 0.75);
 
   /// Whether the caret (collapsed handle) should blink right now.
   ValueListenable<bool> get shouldCaretBlink => _shouldCaretBlink;
@@ -2058,7 +2068,8 @@ class _EditorFloatingCursorState extends State<EditorFloatingCursor> {
           rect: floatingCursorRect,
           child: IgnorePointer(
             child: ColoredBox(
-              color: Colors.red.withValues(alpha: 0.75),
+              color: _controlsContext!.floatingCursorColor ??
+                  SuperEditorIosControlsController.defaultFloatingCursorColor,
             ),
           ),
         );
