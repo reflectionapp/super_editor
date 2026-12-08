@@ -305,6 +305,11 @@ class FloatingCursorController {
 
   /// Report that the user has moved the floating cursor.
   void onMove(Offset? newOffset) {
+    if (!isActive.value) {
+      // There's no floating cursor session to move, e.g., the session was stopped
+      // because the app left the foreground, but the OS kept reporting movement.
+      return;
+    }
     if (newOffset == _offset) {
       return;
     }
@@ -318,6 +323,7 @@ class FloatingCursorController {
   /// Report that the user has deactivated the floating cursor.
   void onStop() {
     isActive.value = false;
+    _offset = null;
     for (final listener in _listeners) {
       listener.onStop();
     }

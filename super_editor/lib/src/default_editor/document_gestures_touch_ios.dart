@@ -456,6 +456,25 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      return;
+    }
+
+    // The app is leaving the foreground, e.g., the user swiped home or a call came in,
+    // while a handle drag, long-press drag, or floating cursor might be in progress.
+    // iOS can keep delivering that gesture's events after this point, while the app
+    // tears down its focus, selection, and IME connection. End the gestures now, so
+    // that late events find no gesture in progress, instead of a half-torn-down one.
+    _cancelDragSelection();
+
+    final floatingCursor = _controlsController!.floatingCursorController;
+    if (floatingCursor.isActive.value) {
+      floatingCursor.onStop();
+    }
+  }
+
+  @override
   void didChangeMetrics() {
     // DidChangeMetrics is sometimes called even when metrics doesn't change
     // (i.e. on iOS with keyboard visible)
@@ -1078,6 +1097,12 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
       }
     }
 
+    if (_dragMode == null) {
+      // No drag selection is in progress. Either the pan didn't start over a handle,
+      // or the drag was cancelled, e.g., because the app left the foreground.
+      return;
+    }
+
     _globalDragOffset = details.globalPosition;
 
     _dragEndInInteractor = interactorBox.globalToLocal(details.globalPosition);
@@ -1104,6 +1129,14 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
   }
 
   void _updateSelectionForNewDragHandleLocation() {
+    final selection = widget.selection.value;
+    if (selection == null) {
+      // The selection was cleared mid-drag, e.g., because the editor lost focus. There's
+      // no longer a handle to drag.
+      _cancelDragSelection();
+      return;
+    }
+
     final docDragDelta = _globalDragOffset! - _globalStartDragOffset!;
     final dragScrollDelta = _dragStartScrollOffset! - scrollPosition.pixels;
     final docDragPosition = _docLayout
@@ -1127,7 +1160,7 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
       _controlsController!.handleBeingDragged.value = HandleType.upstream;
       widget.editor.execute([
         ChangeSelectionRequest(
-          widget.selection.value!.copyWith(
+          selection.copyWith(
             base: docDragPosition,
           ),
           SelectionChangeType.expandSelection,
@@ -1139,7 +1172,7 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
       _controlsController!.handleBeingDragged.value = HandleType.downstream;
       widget.editor.execute([
         ChangeSelectionRequest(
-          widget.selection.value!.copyWith(
+          selection.copyWith(
             extent: docDragPosition,
           ),
           SelectionChangeType.expandSelection,
@@ -1226,9 +1259,30 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
 
   void _updateOverlayControlsAfterFinishingDragSelection() {
     _controlsController!.hideMagnifier();
-    if (!widget.selection.value!.isCollapsed) {
+    final selection = widget.selection.value;
+    if (selection != null && !selection.isCollapsed) {
       _controlsController!.showToolbar();
     }
+  }
+
+  /// Ends any in-progress long-press or drag selection, as if the user lifted their finger,
+  /// and stops waiting for a long-press to begin.
+  void _cancelDragSelection() {
+    _tapDownLongPressTimer?.cancel();
+    _tapDownLongPressTimer = null;
+    _globalTapDownOffset = null;
+
+    if (_dragMode != null) {
+      _onDragSelectionEnd();
+    } else if (_isLongPressInProgress) {
+      _onLongPressEnd();
+    } else {
+      return;
+    }
+
+    _controlsController!
+      ..blinkCaret()
+      ..handleBeingDragged.value = null;
   }
 
   void _onAutoScrollChange() {
@@ -1794,6 +1848,9 @@ class _EditorFloatingCursorState extends State<EditorFloatingCursor> {
   @override
   void dispose() {
     widget.scrollChangeSignal.removeListener(_onScrollChange);
+    // The controls controller outlives this widget, so stop it from reporting the
+    // floating cursor to this disposed state.
+    _controlsContext?.floatingCursorController.removeListener(_floatingCursorListener);
 
     super.dispose();
   }
@@ -1856,8 +1913,15 @@ class _EditorFloatingCursorState extends State<EditorFloatingCursor> {
           .shout("Floating cursor move reported with an expanded selection. The selection should be collapsed!");
     }
 
+    final initialFloatingCursorOffsetInViewport = _initialFloatingCursorOffsetInViewport;
+    if (initialFloatingCursorOffsetInViewport == null) {
+      // This floating cursor session never started for us, e.g., it began while nothing
+      // was selected, so there's no starting point to move from.
+      return;
+    }
+
     // Update our floating cursor focal point trackers.
-    final cursorViewportFocalPointUnbounded = _initialFloatingCursorOffsetInViewport! + offset;
+    final cursorViewportFocalPointUnbounded = initialFloatingCursorOffsetInViewport + offset;
     editorIosFloatingCursorLog.finer(" - unbounded cursor focal point: $cursorViewportFocalPointUnbounded");
 
     final viewportHeight = viewportBox.size.height;
@@ -1874,7 +1938,8 @@ class _EditorFloatingCursorState extends State<EditorFloatingCursor> {
   }
 
   void _onScrollChange() {
-    if (!_controlsContext!.floatingCursorController.isActive.value) {
+    if (!_controlsContext!.floatingCursorController.isActive.value || _floatingCursorFocalPointInViewport == null) {
+      // No floating cursor session that we started is in progress.
       return;
     }
 
@@ -1960,6 +2025,7 @@ class _EditorFloatingCursorState extends State<EditorFloatingCursor> {
     _controlsContext!.floatingCursorController.cursorGeometryInViewport.value = null;
     _controlsContext!.floatingCursorController.cursorGeometryInDocument.value = null;
 
+    _initialFloatingCursorOffsetInViewport = null;
     _floatingCursorFocalPointInDocument = null;
     _floatingCursorFocalPointInViewport = null;
     _floatingCursorHeight = FloatingCursorPolicies.defaultFloatingCursorHeight;
