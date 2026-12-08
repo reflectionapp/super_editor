@@ -5,6 +5,7 @@ import 'package:flutter_test_robots/flutter_test_robots.dart';
 import 'package:flutter_test_runners/flutter_test_runners.dart';
 import 'package:super_editor/src/core/document.dart';
 import 'package:super_editor/src/core/document_selection.dart';
+import 'package:super_editor/src/default_editor/document_gestures_touch_ios.dart';
 import 'package:super_editor/src/default_editor/text.dart';
 import 'package:super_editor/src/infrastructure/blinking_caret.dart';
 import 'package:super_editor/super_editor_test.dart';
@@ -174,6 +175,37 @@ void main() {
             ),
           ),
         );
+      });
+
+      testWidgetsOnIos('paints with the color from the controls controller', (tester) async {
+        final controlsController = SuperEditorIosControlsController(floatingCursorColor: const Color(0xFF123456));
+        addTearDown(controlsController.dispose);
+        await tester //
+            .createDocument()
+            .fromMarkdown('This is a paragraph')
+            .withEditorSize(const Size(500, 500))
+            .withCustomWidgetTreeBuilder(
+              (superEditor) => MaterialApp(
+                home: Scaffold(
+                  body: SuperEditorIosControlsScope(controller: controlsController, child: superEditor),
+                ),
+              ),
+            )
+            .pump();
+        await tester.placeCaretInParagraph(SuperEditorInspector.findDocument()!.first.id, 0);
+
+        await tester.startFloatingCursorGesture();
+        await tester.pump();
+        await tester.updateFloatingCursorGesture(const Offset(50, 0));
+        await tester.pump();
+
+        expect(
+          find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == const Color(0xFF123456)),
+          findsOneWidget,
+        );
+
+        await tester.stopFloatingCursorGesture();
+        await tester.pump();
       });
 
       testWidgetsOnIos('moves selection between paragraphs', (tester) async {

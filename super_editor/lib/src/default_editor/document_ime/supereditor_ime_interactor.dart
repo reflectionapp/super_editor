@@ -487,8 +487,10 @@ class SuperEditorImeInteractorState extends State<SuperEditorImeInteractor> impl
       return;
     }
 
+    // A detached render object, e.g., an editor that's being torn down while the app is in
+    // the background, keeps its size but has no transform to the screen.
     final myRenderSliver = context.findRenderObject() as RenderSliver?;
-    if (myRenderSliver != null && myRenderSliver.hasSize) {
+    if (myRenderSliver != null && myRenderSliver.attached && myRenderSliver.hasSize) {
       _reportSizeAndTransformToIme();
       _reportCaretRectToIme();
       _reportTextStyleToIme();
