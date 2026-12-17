@@ -1131,6 +1131,11 @@ class _IosDocumentTouchInteractorState extends State<IosDocumentTouchInteractor>
       _longPressStrategy!.onLongPressDragUpdate(fingerDocumentOffset, fingerDocumentPosition);
     } else {
       _updateSelectionForNewDragHandleLocation();
+      if (_dragMode == null) {
+        // The drag was cancelled because the selection went away. Don't restart
+        // auto-scrolling or move the magnifier for a drag that has ended.
+        return;
+      }
     }
 
     // Auto-scroll, if needed, for either handle dragging or long press dragging.

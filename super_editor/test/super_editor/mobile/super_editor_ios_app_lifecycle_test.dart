@@ -50,6 +50,37 @@ void main() {
       expect(selectionBeforeDrag, isNotNull);
     });
 
+    testWidgetsOnIos('stops auto-scrolling when the selection is cleared mid-drag', (tester) async {
+      final context = await tester //
+          .createDocument()
+          .fromMarkdown(List.filled(40, 'This is a paragraph').join('\n\n'))
+          .withEditorSize(const Size(500, 500))
+          .pump();
+      final nodeId = context.document.first.id;
+
+      // Select "This" and start dragging the downstream handle.
+      await tester.doubleTapInParagraph(nodeId, 0);
+      final gesture = await tester.pressDownOnDownstreamMobileHandle();
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+
+      // The selection goes away while the finger is still down.
+      context.editor.execute([const ClearSelectionRequest()]);
+      await tester.pump();
+
+      // The finger moves into the auto-scroll region at the bottom of the editor.
+      await gesture.moveTo(tester.getBottomLeft(find.byType(SuperEditor)) + const Offset(100, -5));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump(kTapTimeout);
+      await tester.pump(const Duration(seconds: 1));
+
+      // The ended drag left no auto-scroll running and no magnifier up.
+      expect(tester.takeException(), isNull);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(SuperEditorInspector.isMobileMagnifierVisible(), isFalse);
+    });
+
     testWidgetsOnIos('ignores floating cursor movement after the app leaves the foreground', (tester) async {
       final context = await tester //
           .createDocument()
